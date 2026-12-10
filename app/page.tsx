@@ -24,11 +24,12 @@ const markets: Market[] = [
 ];
 
 const intervals = ["1m", "5m", "15m", "30m", "1H", "4H", "1D", "1W"];
+const intervalSeconds: Record<string, number> = { "1m":60, "5m":300, "15m":900, "30m":1800, "1H":3600, "4H":14400, "1D":86400, "1W":604800 };
 const palettes = { up: "#e9c779", down: "#986b32", grid: "#29251e", text: "#b7a27b" };
 
-function makeCandles(seed: number, count = 180) {
+function makeCandles(seed: number, interval: string, count = 180) {
   let value = 100 + seed * 2;
-  const now = Math.floor(Date.now() / 1000);
+  const step = intervalSeconds[interval] ?? 300;\n  const now = Math.floor(Date.now() / 1000 / step) * step;
   return Array.from({ length: count }, (_, i) => {
     const open = value;
     const drift = Math.sin(i / 8 + seed) * 0.7 + Math.cos(i / 17) * 0.35 + Math.sin(i * 1.7 + seed) * 0.8;
@@ -37,7 +38,7 @@ function makeCandles(seed: number, count = 180) {
     const low = Math.min(open, close) - 0.2 - ((i * 11 + seed) % 8) / 10;
     value = close;
     return {
-      time: (now - (count - i) * 300) as UTCTimestamp,
+      time: (now - (count - i) * step) as UTCTimestamp,
       open, high, low, close,
       volume: 120 + ((i * 37 + seed * 19) % 800),
     };
@@ -47,6 +48,10 @@ function makeCandles(seed: number, count = 180) {
 export default function Home() {
   const hostRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const drawingToolRef = useRef<"crosshair" | "horizontal" | "trend">("crosshair");
+  const firstTrendPointRef = useRef<{time: UTCTimestamp; price: number} | null>(null);
+  const drawingSeriesRef = useRef<LineSeries[]>([]);
+  const priceLinesRef = useRef<ReturnType<ReturnType<typeof createChart>["addSeries"]>[]>([]);
   const [selected, setSelected] = useState(markets[0]);
   const [interval, setInterval] = useState("5m");
   const [search, setSearch] = useState("");
@@ -54,6 +59,8 @@ export default function Home() {
   const [showVolume, setShowVolume] = useState(true);
   const [showEma, setShowEma] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drawingTool, setDrawingTool] = useState<"crosshair" | "horizontal" | "trend">("crosshair");
+  const [drawingsCount, setDrawingsCount] = useState(0);
   const [watch, setWatch] = useState(["XAUUSD", "BTCUSD", "EURUSD", "AAPL", "ETHUSD"]);
 
   const filtered = useMemo(() => markets.filter(m => (m.symbol + " " + m.name + " " + m.category).toLowerCase().includes(search.toLowerCase())), [search]);
@@ -72,7 +79,7 @@ export default function Home() {
     });
     chartRef.current = chart;
     const seed = markets.findIndex(m => m.symbol === selected.symbol) + 1;
-    const candles = makeCandles(seed);
+    const candles = makeCandles(seed, interval);
     const candleSeries = chart.addSeries(CandlestickSeries, {
       upColor: "#e9c779", downColor: "#986b32", borderUpColor: "#ffe8a6",
       borderDownColor: "#c18b43", wickUpColor: "#ffe4a0", wickDownColor: "#d1a45d",
@@ -113,11 +120,54 @@ export default function Home() {
       });
       chart.addSeries(LineSeries, { color: "#7dc8c0", lineWidth: 2, lastValueVisible: false, priceLineVisible: false }).setData(ema);
     }
+    drawingSeriesRef.current = [];
+    priceLinesRef.current = [];
+    firstTrendPointRef.current = null;
+    const onChartClick = (param: { time?: unknown; point?: { x: number; y: number } }) => {
+      if (!param.time || !param.point || drawingToolRef.current === "crosshair") return;
+      const price = candleSeries.coordinateToPrice(param.point.y);
+      if (price === null) return;
+      const time = param.time as UTCTimestamp;
+      if (drawingToolRef.current === "horizontal") {
+        const line = candleSeries.createPriceLine({
+          price, color: "#e8bd68", lineWidth: 2, lineStyle: 2,
+          axisLabelVisible: true, title: "LEVEL",
+        });
+        priceLinesRef.current.push(line as never);
+        setDrawingsCount(v => v + 1);
+      } else if (drawingToolRef.current === "trend") {
+        if (!firstTrendPointRef.current) {
+          firstTrendPointRef.current = { time, price };
+        } else {
+          const first = firstTrendPointRef.current;
+          const series = chart.addSeries(LineSeries, {
+            color: "#e8bd68", lineWidth: 2, lastValueVisible: false,
+            priceLineVisible: false, crosshairMarkerVisible: true,
+          });
+          series.setData([{ time: first.time, value: first.price }, { time, value: price }].sort((a,b) => Number(a.time)-Number(b.time)));
+          drawingSeriesRef.current.push(series);
+          firstTrendPointRef.current = null;
+          setDrawingsCount(v => v + 1);
+        }
+      }
+    };
+    chart.subscribeClick(onChartClick);
     chart.timeScale().fitContent();
     const resize = () => chart.applyOptions({ width: hostRef.current?.clientWidth ?? 800 });
     window.addEventListener("resize", resize);
-    return () => { window.removeEventListener("resize", resize); chart.remove(); chartRef.current = null; };
+    return () => { chart.unsubscribeClick(onChartClick); window.removeEventListener("resize", resize); chart.remove(); chartRef.current = null; };
   }, [selected, interval, showVolume, showEma]);
+
+  useEffect(() => { drawingToolRef.current = drawingTool; }, [drawingTool]);
+
+  const clearDrawings = () => {
+    const chart = chartRef.current;
+    if (chart) drawingSeriesRef.current.forEach(series => { try { chart.removeSeries(series); } catch {} });
+    drawingSeriesRef.current = [];
+    priceLinesRef.current = [];
+    firstTrendPointRef.current = null;
+    setDrawingsCount(0);
+  };
 
   const toggleWatch = (symbol: string) => setWatch(old => old.includes(symbol) ? old.filter(x => x !== symbol) : [...old, symbol]);
 
@@ -126,7 +176,7 @@ export default function Home() {
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mark">M</span><span>MARKET<span className="brand-light">VIEW</span></span></a>
         <div className="top-links"><span className="top-link active">Chart</span><span className="top-link">Markets</span><span className="top-link">Screeners <small>SOON</small></span></div>
-        <div className="top-actions"><span className="market-status"><i /> DEMO DATA</span><button className="avatar">AJ</button></div>
+        <div className="top-actions"><span className="market-status"><i /> DEMO DATA · LIVE FEED NOT CONNECTED</span><button className="avatar">AJ</button></div>
       </header>
 
       <section className="workspace">
@@ -149,11 +199,11 @@ export default function Home() {
           </div>
           <div className="time-toolbar">
             <div className="intervals">{intervals.map(v => <button key={v} onClick={() => setInterval(v)} className={interval === v ? "interval active" : "interval"}>{v}</button>)}</div>
-            <div className="chart-tools"><button onClick={() => setShowEma(!showEma)} className={showEma ? "tool active-tool" : "tool"}>EMA</button><button onClick={() => setShowVolume(!showVolume)} className={showVolume ? "tool active-tool" : "tool"}>VOL</button><button className="tool">⚙</button><button className="tool">⛶</button></div>
+            <div className="chart-tools"><button onClick={() => setShowEma(!showEma)} className={showEma ? "tool active-tool" : "tool"}>EMA</button><button onClick={() => setShowVolume(!showVolume)} className={showVolume ? "tool active-tool" : "tool"}>VOL</button><button className="tool" onClick={clearDrawings} title="Clear all drawings">CLEAR ({drawingsCount})</button><button className="tool" onClick={() => chartRef.current?.timeScale().fitContent()} title="Fit chart to screen">FIT</button></div>
           </div>
           <div className="chart-legend"><span className="legend-symbol">{selected.symbol} · {interval} · MarketView</span><span className="legend-values">O 2,648.20&nbsp;&nbsp; H 2,653.80&nbsp;&nbsp; L 2,646.10&nbsp;&nbsp; C 2,650.40&nbsp; <b className="positive">+2.20 (+0.08%)</b></span></div>
           <div className="chart-wrap"><div ref={hostRef} className="chart-host" /><div className="watermark">MARKET<span>VIEW</span></div><div className="demo-stamp">ILLUSTRATIVE · NOT LIVE PRICES</div></div>
-          <div className="bottom-status"><span>◉ MarketView Chart</span><span>Auto scale&nbsp; · &nbsp;UTC</span><span>Scale: 1:1</span></div>
+          <div className="bottom-status"><span>◉ MarketView Chart · {drawingTool === "crosshair" ? "Crosshair" : drawingTool === "trend" ? "Trend: click 2 points" : "Horizontal: click chart"}</span><span>Auto scale&nbsp; · &nbsp;UTC</span><span>Drawings: {drawingsCount}</span></div>
         </section>
 
         <aside className="right-panel">
