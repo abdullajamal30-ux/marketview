@@ -78,6 +78,12 @@ export default function Home() {
       borderDownColor: "#c18b43", wickUpColor: "#ffe4a0", wickDownColor: "#d1a45d",
     });
     candleSeries.setData(candles);
+    // A fine luminous gold close-price trace adds a polished highlight without replacing candles.
+    const goldTrace = chart.addSeries(LineSeries, {
+      color: "#f1cd83", lineWidth: 2, lastValueVisible: false,
+      priceLineVisible: false, crosshairMarkerVisible: true,
+    });
+    goldTrace.setData(candles.map(c => ({ time: c.time, value: c.close })));
     if (showVolume) {
       const volume = chart.addSeries(HistogramSeries, {
         priceFormat: { type: "volume" }, priceScaleId: "volume",
