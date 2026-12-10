@@ -50,8 +50,7 @@ export default function Home() {
   const chartRef = useRef<IChartApi | null>(null);
   const drawingToolRef = useRef<"crosshair" | "horizontal" | "trend">("crosshair");
   const firstTrendPointRef = useRef<{time: UTCTimestamp; price: number} | null>(null);
-  const drawingSeriesRef = useRef<LineSeries[]>([]);
-  const priceLinesRef = useRef<ReturnType<ReturnType<typeof createChart>["addSeries"]>[]>([]);
+  const drawingCleanupRef = useRef<Array<() => void>>([]);
   const [selected, setSelected] = useState(markets[0]);
   const [interval, setInterval] = useState("5m");
   const [search, setSearch] = useState("");
@@ -120,8 +119,7 @@ export default function Home() {
       });
       chart.addSeries(LineSeries, { color: "#7dc8c0", lineWidth: 2, lastValueVisible: false, priceLineVisible: false }).setData(ema);
     }
-    drawingSeriesRef.current = [];
-    priceLinesRef.current = [];
+    drawingCleanupRef.current = [];
     firstTrendPointRef.current = null;
     const onChartClick = (param: { time?: unknown; point?: { x: number; y: number } }) => {
       if (!param.time || !param.point || drawingToolRef.current === "crosshair") return;
@@ -133,7 +131,7 @@ export default function Home() {
           price, color: "#e8bd68", lineWidth: 2, lineStyle: 2,
           axisLabelVisible: true, title: "LEVEL",
         });
-        priceLinesRef.current.push(line as never);
+        drawingCleanupRef.current.push(() => candleSeries.removePriceLine(line));
         setDrawingsCount(v => v + 1);
       } else if (drawingToolRef.current === "trend") {
         if (!firstTrendPointRef.current) {
@@ -145,7 +143,7 @@ export default function Home() {
             priceLineVisible: false, crosshairMarkerVisible: true,
           });
           series.setData([{ time: first.time, value: first.price }, { time, value: price }].sort((a,b) => Number(a.time)-Number(b.time)));
-          drawingSeriesRef.current.push(series);
+          drawingCleanupRef.current.push(() => chart.removeSeries(series));
           firstTrendPointRef.current = null;
           setDrawingsCount(v => v + 1);
         }
@@ -162,9 +160,8 @@ export default function Home() {
 
   const clearDrawings = () => {
     const chart = chartRef.current;
-    if (chart) drawingSeriesRef.current.forEach(series => { try { chart.removeSeries(series); } catch {} });
-    drawingSeriesRef.current = [];
-    priceLinesRef.current = [];
+    if (chart) drawingCleanupRef.current.forEach(remove => { try { remove(); } catch {} });
+    drawingCleanupRef.current = [];
     firstTrendPointRef.current = null;
     setDrawingsCount(0);
   };
