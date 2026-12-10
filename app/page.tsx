@@ -24,7 +24,7 @@ const markets: Market[] = [
 ];
 
 const intervals = ["1m", "5m", "15m", "30m", "1H", "4H", "1D", "1W"];
-const palettes = { up: "#16c784", down: "#ea3943", grid: "#202a38", text: "#8391a5" };
+const palettes = { up: "#e9c779", down: "#986b32", grid: "#29251e", text: "#b7a27b" };
 
 function makeCandles(seed: number, count = 180) {
   let value = 100 + seed * 2;
@@ -62,11 +62,11 @@ export default function Home() {
     if (!hostRef.current) return;
     const chart = createChart(hostRef.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "#0c121b" }, textColor: "#91a0b5", fontFamily: "Inter, ui-sans-serif, system-ui", fontSize: 11 },
-      grid: { vertLines: { color: "#182230" }, horzLines: { color: "#182230" } },
-      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "#64748b", labelBackgroundColor: "#334155" }, horzLine: { color: "#64748b", labelBackgroundColor: "#334155" } },
+      layout: { background: { type: ColorType.Solid, color: "#100e0a" }, textColor: "#b9aa8b", fontFamily: "Inter, ui-sans-serif, system-ui", fontSize: 11 },
+      grid: { vertLines: { color: "#282218" }, horzLines: { color: "#282218" } },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "#b08b4b", labelBackgroundColor: "#55401f" }, horzLine: { color: "#b08b4b", labelBackgroundColor: "#55401f" } },
       rightPriceScale: { borderColor: "#263244", scaleMargins: { top: 0.12, bottom: 0.22 } },
-      timeScale: { borderColor: "#263244", timeVisible: true, secondsVisible: false, rightOffset: 8 },
+      timeScale: { borderColor: "#46371f", timeVisible: true, secondsVisible: false, rightOffset: 8 },
       handleScroll: true,
       handleScale: true,
     });
@@ -74,8 +74,8 @@ export default function Home() {
     const seed = markets.findIndex(m => m.symbol === selected.symbol) + 1;
     const candles = makeCandles(seed);
     const candleSeries = chart.addSeries(CandlestickSeries, {
-      upColor: palettes.up, downColor: palettes.down, borderUpColor: palettes.up,
-      borderDownColor: palettes.down, wickUpColor: palettes.up, wickDownColor: palettes.down,
+      upColor: "#e9c779", downColor: "#986b32", borderUpColor: "#ffe8a6",
+      borderDownColor: "#c18b43", wickUpColor: "#ffe4a0", wickDownColor: "#d1a45d",
     });
     candleSeries.setData(candles);
     if (showVolume) {
@@ -94,7 +94,7 @@ export default function Home() {
         const slice = candles.slice(Math.max(0, i - 19), i + 1);
         return { time: c.time, value: slice.reduce((sum, x) => sum + x.close, 0) / slice.length };
       });
-      chart.addSeries(LineSeries, { color: "#e6b85c", lineWidth: 2, lastValueVisible: false, priceLineVisible: false }).setData(ema);
+      chart.addSeries(LineSeries, { color: "#7dc8c0", lineWidth: 2, lastValueVisible: false, priceLineVisible: false }).setData(ema);
     }
     chart.timeScale().fitContent();
     const resize = () => chart.applyOptions({ width: hostRef.current?.clientWidth ?? 800 });
