@@ -78,12 +78,23 @@ export default function Home() {
       borderDownColor: "#c18b43", wickUpColor: "#ffe4a0", wickDownColor: "#d1a45d",
     });
     candleSeries.setData(candles);
-    // A fine luminous gold close-price trace adds a polished highlight without replacing candles.
+    // Layered gold strokes create a visible halo around the close-price trace.
+    const goldData = candles.map(c => ({ time: c.time, value: c.close }));
+    const goldOuterGlow = chart.addSeries(LineSeries, {
+      color: "rgba(231, 181, 78, 0.10)", lineWidth: 10,
+      lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+    });
+    goldOuterGlow.setData(goldData);
+    const goldInnerGlow = chart.addSeries(LineSeries, {
+      color: "rgba(255, 211, 119, 0.26)", lineWidth: 5,
+      lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false,
+    });
+    goldInnerGlow.setData(goldData);
     const goldTrace = chart.addSeries(LineSeries, {
-      color: "#f1cd83", lineWidth: 2, lastValueVisible: false,
+      color: "#ffe3a0", lineWidth: 2, lastValueVisible: false,
       priceLineVisible: false, crosshairMarkerVisible: true,
     });
-    goldTrace.setData(candles.map(c => ({ time: c.time, value: c.close })));
+    goldTrace.setData(goldData);
     if (showVolume) {
       const volume = chart.addSeries(HistogramSeries, {
         priceFormat: { type: "volume" }, priceScaleId: "volume",
